@@ -312,10 +312,17 @@
                 <h3 class="text-sm font-bold text-white">Everyone's Music</h3>
                 <p class="text-xs text-slate-400">Browse &amp; collect tracks uploaded by anyone</p>
               </div>
-              <span id="community-sync-badge" class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-                Connecting...
-              </span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button id="refresh-community-btn" title="Refresh Community Tracks" class="p-1.5 rounded-lg bg-studio-card hover:bg-slate-700 border border-studio-border text-slate-300 hover:text-white transition-all active:scale-95">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                </button>
+                <span id="community-sync-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                  Connecting...
+                </span>
+              </div>
             </div>
 
             <!-- Search Filter -->
@@ -330,6 +337,7 @@
             <!-- User ID Display for Multi-user Discoverability -->
             <div class="mt-3 pt-2.5 border-t border-studio-border/60 flex items-center justify-between gap-2 text-[11px] text-slate-500">
               <span class="truncate">Your ID: <code id="user-id-display" class="text-slate-300 font-mono select-all">Connecting...</code></span>
+              <span id="community-mode-note" class="shrink-0 text-[10px] text-slate-500"></span>
             </div>
           </div>
 
@@ -556,7 +564,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, getDocs, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     /**
      * AuraDeck Sound Control Studio
@@ -921,6 +929,9 @@
     const MAX_CLOUD_AUDIO_BYTES = 6 * 1024 * 1024; // 6 MB cap for cloud audio chunking
     const CHUNK_CHAR_SIZE = 500000; // ~500KB per document (well under 1MB limit)
     const blobUrlCache = new Map();
+    const communityChannel = typeof BroadcastChannel !== 'undefined'
+      ? new BroadcastChannel('auradeck_community_sync')
+      : null;
 
     function arrayBufferToBase64(buffer) {
       let binary = '';
@@ -1086,18 +1097,23 @@
     const vizIdleHint = document.getElementById('viz-idle-hint');
     const userIdDisplay = document.getElementById('user-id-display');
     const communitySyncBadge = document.getElementById('community-sync-badge');
+    const communityModeNote = document.getElementById('community-mode-note');
+    const refreshCommunityBtn = document.getElementById('refresh-community-btn');
 
     function setSyncBadge(status) {
       if (!communitySyncBadge) return;
       if (status === 'live') {
-        communitySyncBadge.className = 'shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        communitySyncBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
         communitySyncBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Live Cloud';
+        if (communityModeNote) communityModeNote.textContent = 'Shared across all users';
       } else if (status === 'local') {
-        communitySyncBadge.className = 'shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-700/60 text-slate-300 border border-studio-border';
+        communitySyncBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-700/60 text-slate-300 border border-studio-border';
         communitySyncBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Local Mode';
+        if (communityModeNote) communityModeNote.textContent = 'This browser only';
       } else {
-        communitySyncBadge.className = 'shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        communitySyncBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
         communitySyncBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>Connecting...';
+        if (communityModeNote) communityModeNote.textContent = '';
       }
     }
 
@@ -1622,6 +1638,12 @@
         const isCollected = collectedTracks.some(c => c.id === track.id);
         const inQueue = playlistQueue.some(q => q.id === track.id);
         const isMine = (currentUser && track.uploaderId === currentUser.uid) || track.uploaderId === 'local-user';
+        const uploaderTag = isMine
+          ? '<span class="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300">You</span>'
+          : '<span class="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300">Community</span>';
+        const syncTag = track.hasCloudAudio
+          ? '<span class="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">Shared</span>'
+          : '';
 
         const item = document.createElement('div');
         item.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-studio-bg/50 hover:bg-studio-card border border-transparent hover:border-studio-border transition-all';
@@ -1630,7 +1652,8 @@
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5">
               <p class="text-sm font-semibold text-slate-200 truncate">${escapeHtml(track.title)}</p>
-              ${isMine ? '<span class="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300">You</span>' : ''}
+              ${uploaderTag}
+              ${syncTag}
             </div>
             <p class="text-[11px] text-slate-400 truncate">${escapeHtml(track.artist)}</p>
           </div>
@@ -1721,6 +1744,10 @@
         renderQueue();
         renderCollected();
 
+        if (communityChannel) {
+          communityChannel.postMessage({ type: 'track-uploaded', track: trackMeta });
+        }
+
         lastUploadedTrack = trackMeta;
 
         // 3. Publish metadata to Cloud immediately, then upload audio chunks in background
@@ -1738,7 +1765,7 @@
               });
 
               if (file.size > MAX_CLOUD_AUDIO_BYTES) {
-                showToast(`"${cleanName}" is over 6 MB (shared metadata; audio stays local).`, 'info');
+                showToast(`"${cleanName}" is over 6 MB (listed in Community; audio stays local).`, 'info');
                 return;
               }
 
@@ -1754,9 +1781,11 @@
                   ...updatedMeta,
                   addedAt: now
                 });
+                showToast(`"${cleanName}" is now live for everyone in Community!`, 'success');
               }
             } catch (err) {
               console.error('Failed to sync uploaded track to cloud:', err);
+              showToast(`Saved "${cleanName}" locally (cloud sync retry pending).`, 'info');
             }
           })();
         }
@@ -2183,42 +2212,93 @@
 
     /**
      * Publishes any previously uploaded local IndexedDB tracks to the shared
-     * Community collection if they are not already present in the cloud.
+     * Community collection if they are not already present in the cloud (or missing audio chunks).
      */
     async function syncLocalUploadsToCommunity() {
       if (!cloudEnabled || !currentUser || !db) return;
       try {
         const savedTracks = await trackStorage.getAllTracks();
         for (const rec of savedTracks) {
-          const alreadyInCloud = cloudCommunityTracks.some(t => t.id === rec.id);
-          if (alreadyInCloud) continue;
+          const existingCloud = cloudCommunityTracks.find(t => t.id === rec.id);
+          if (existingCloud && existingCloud.hasCloudAudio) continue;
 
           const meta = {
             id: rec.id,
             title: rec.title,
             artist: rec.artist,
             mimeType: rec.mimeType || 'audio/mpeg',
-            hasCloudAudio: false,
-            chunkCount: 0,
-            uploaderId: currentUser.uid,
+            hasCloudAudio: Boolean(existingCloud && existingCloud.hasCloudAudio),
+            chunkCount: existingCloud ? (existingCloud.chunkCount || 0) : 0,
+            uploaderId: (existingCloud && existingCloud.uploaderId) || currentUser.uid,
             createdAt: rec.createdAt || Date.now()
           };
 
-          if (rec.blob && rec.blob.size <= MAX_CLOUD_AUDIO_BYTES) {
-            const cloudResult = await uploadAudioChunksToCloud(rec.id, rec.blob);
-            meta.hasCloudAudio = cloudResult.hasCloudAudio;
-            meta.chunkCount = cloudResult.chunkCount;
+          // Publish metadata FIRST so the track appears in Community immediately
+          if (!existingCloud) {
+            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'community_tracks', rec.id), meta);
+            await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'collected_tracks', rec.id), {
+              ...meta,
+              collectedAt: meta.createdAt
+            });
           }
 
-          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'community_tracks', rec.id), meta);
-          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'collected_tracks', rec.id), {
-            ...meta,
-            collectedAt: meta.createdAt
-          });
+          // Then upload audio chunks if missing and within size limit
+          if (!meta.hasCloudAudio && rec.blob && rec.blob.size <= MAX_CLOUD_AUDIO_BYTES) {
+            try {
+              const cloudResult = await uploadAudioChunksToCloud(rec.id, rec.blob);
+              if (cloudResult.hasCloudAudio) {
+                const updatedMeta = { ...meta, ...cloudResult };
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'community_tracks', rec.id), updatedMeta);
+                await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'collected_tracks', rec.id), {
+                  ...updatedMeta,
+                  collectedAt: meta.createdAt
+                });
+              }
+            } catch (chunkErr) {
+              console.error('Chunk upload retry failed for', rec.id, chunkErr);
+            }
+          }
         }
       } catch (err) {
         console.error('Background sync of local tracks failed:', err);
       }
+    }
+
+    /**
+     * Manually refreshes Community tracks from both cloud and local storage.
+     */
+    async function refreshCommunityTracks(showFeedback = false) {
+      await loadLocalTracks();
+      if (cloudEnabled && currentUser && db) {
+        try {
+          const communityCol = collection(db, 'artifacts', appId, 'public', 'data', 'community_tracks');
+          const snapshot = await getDocs(communityCol);
+          const list = [];
+          snapshot.forEach(docSnap => list.push({ id: docSnap.id, ...docSnap.data() }));
+          cloudCommunityTracks = list;
+          mergeCommunityTracks();
+          if (showFeedback) {
+            showToast(`Community refreshed (${communityTracks.length} track${communityTracks.length === 1 ? '' : 's'})`, 'success');
+          }
+        } catch (err) {
+          console.error('Manual community refresh failed:', err);
+          if (showFeedback) showToast('Could not refresh cloud community tracks.', 'error');
+        }
+      } else if (showFeedback) {
+        showToast(`Refreshed local library (${communityTracks.length} track${communityTracks.length === 1 ? '' : 's'})`, 'info');
+      }
+    }
+
+    if (refreshCommunityBtn) {
+      refreshCommunityBtn.addEventListener('click', () => refreshCommunityTracks(true));
+    }
+
+    if (communityChannel) {
+      communityChannel.onmessage = (event) => {
+        if (event.data && event.data.type === 'track-uploaded') {
+          loadLocalTracks();
+        }
+      };
     }
 
     async function initCloudSync() {
@@ -2269,7 +2349,7 @@
           communityCol,
           (snapshot) => {
             const list = [];
-            snapshot.forEach(docSnap => list.push(docSnap.data()));
+            snapshot.forEach(docSnap => list.push({ id: docSnap.id, ...docSnap.data() }));
             cloudCommunityTracks = list;
             mergeCommunityTracks();
 
@@ -2290,7 +2370,7 @@
           collectedCol,
           (snapshot) => {
             const list = [];
-            snapshot.forEach(docSnap => list.push(docSnap.data()));
+            snapshot.forEach(docSnap => list.push({ id: docSnap.id, ...docSnap.data() }));
             // Merge any local tracks not yet synced so nothing disappears
             const byId = new Map(list.map(t => [t.id, t]));
             localUploadedTracks.forEach(t => {
@@ -2313,7 +2393,7 @@
           queueCol,
           (snapshot) => {
             const list = [];
-            snapshot.forEach(docSnap => list.push(docSnap.data()));
+            snapshot.forEach(docSnap => list.push({ id: docSnap.id, ...docSnap.data() }));
             list.sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
             if (list.length > 0 || localUploadedTracks.length === 0) {
               playlistQueue = list;
