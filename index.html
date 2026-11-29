@@ -589,6 +589,15 @@
       }, 2800);
     }
 
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     // =========================================================================
     // 2. LOCAL BINARY CACHE (IndexedDB for Fast Offline/Refresh Audio Playback)
     // =========================================================================
@@ -2230,8 +2239,14 @@
 
         // RULE 3: Authenticate FIRST before any Firestore queries
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          const cred = await signInWithCustomToken(auth, __initial_auth_token);
-          currentUser = cred.user;
+          try {
+            const cred = await signInWithCustomToken(auth, __initial_auth_token);
+            currentUser = cred.user;
+          } catch (tokenErr) {
+            console.warn('Custom token sign-in failed, falling back to anonymous auth:', tokenErr);
+            const cred = await signInAnonymously(auth);
+            currentUser = cred.user;
+          }
         } else {
           const cred = await signInAnonymously(auth);
           currentUser = cred.user;
@@ -2338,8 +2353,18 @@
       renderCollected();
       renderCommunity();
       drawVisualizer();
-      await loadLocalTracks();
-      await initCloudSync();
+      try {
+        await loadLocalTracks();
+      } catch (err) {
+        console.error('Local track startup error:', err);
+      }
+      try {
+        await initCloudSync();
+      } catch (err) {
+        console.error('Cloud sync startup error:', err);
+        userIdDisplay.textContent = 'Local Mode';
+        setSyncBadge('local');
+      }
     }
 
     if (document.readyState === 'loading') {
