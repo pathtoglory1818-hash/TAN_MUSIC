@@ -312,9 +312,9 @@
                 <h3 class="text-sm font-bold text-white">Everyone's Music</h3>
                 <p class="text-xs text-slate-400">Browse &amp; collect tracks uploaded by anyone</p>
               </div>
-              <span id="community-sync-badge" class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                Live
+              <span id="community-sync-badge" class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                Connecting...
               </span>
             </div>
 
@@ -943,14 +943,20 @@
       const base64 = arrayBufferToBase64(arrayBuffer);
       const chunkCount = Math.ceil(base64.length / CHUNK_CHAR_SIZE);
 
-      for (let i = 0; i < chunkCount; i++) {
-        const chunkData = base64.slice(i * CHUNK_CHAR_SIZE, (i + 1) * CHUNK_CHAR_SIZE);
-        const chunkRef = doc(db, 'artifacts', appId, 'public', 'data', 'community_audio_chunks', `${trackId}_chunk_${i}`);
-        await setDoc(chunkRef, {
-          trackId,
-          index: i,
-          data: chunkData
-        });
+      // Upload chunks in parallel batches of 3 for faster publishing
+      const BATCH_SIZE = 3;
+      for (let i = 0; i < chunkCount; i += BATCH_SIZE) {
+        const batch = [];
+        for (let j = i; j < Math.min(i + BATCH_SIZE, chunkCount); j++) {
+          const chunkData = base64.slice(j * CHUNK_CHAR_SIZE, (j + 1) * CHUNK_CHAR_SIZE);
+          const chunkRef = doc(db, 'artifacts', appId, 'public', 'data', 'community_audio_chunks', `${trackId}_chunk_${j}`);
+          batch.push(setDoc(chunkRef, {
+            trackId,
+            index: j,
+            data: chunkData
+          }));
+        }
+        await Promise.all(batch);
       }
 
       return { hasCloudAudio: true, chunkCount };
@@ -1026,7 +1032,9 @@
 
     let playlistQueue = [];     // Tracks currently in Playlist Queue tab
     let collectedTracks = [];   // Tracks in user's Collected Music tab
-    let communityTracks = [];   // Everyone's uploaded tracks in Community tab
+    let communityTracks = [];   // Merged view shown in Community tab
+    let cloudCommunityTracks = []; // Live synced tracks from Firestore
+    let localUploadedTracks = [];  // Tracks saved in local IndexedDB
     let currentIndex = -1;
     let currentTrackId = null;
     let isPlaying = false;
@@ -1068,13 +1076,41 @@
     const communityCountBadge = document.getElementById('community-count-badge');
     const vizIdleHint = document.getElementById('viz-idle-hint');
     const userIdDisplay = document.getElementById('user-id-display');
+    const communitySyncBadge = document.getElementById('community-sync-badge');
 
-    function escapeHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+    function setSyncBadge(status) {
+      if (!communitySyncBadge) return;
+      if (status === 'live') {
+        communitySyncBadge.className = 'shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        communitySyncBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Live Cloud';
+      } else if (status === 'local') {
+        communitySyncBadge.className = 'shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-700/60 text-slate-300 border border-studio-border';
+        communitySyncBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Local Mode';
+      } else {
+        communitySyncBadge.className = 'shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        communitySyncBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>Connecting...';
+      }
+    }
+
+    /**
+     * Merges live cloud community tracks with locally uploaded tracks so
+     * cloud snapshots never hide a user's own uploads.
+     */
+    function mergeCommunityTracks() {
+      const mergedMap = new Map();
+      // Prefer cloud records when both exist (they contain full cloud sync metadata)
+      cloudCommunityTracks.forEach(t => {
+        if (t && t.id) mergedMap.set(t.id, t);
+      });
+      localUploadedTracks.forEach(t => {
+        if (t && t.id && !mergedMap.has(t.id)) {
+          mergedMap.set(t.id, t);
+        }
+      });
+      communityTracks = Array.from(mergedMap.values()).sort(
+        (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
+      );
+      renderCommunity();
     }
 
     function formatTime(seconds) {
@@ -1576,7 +1612,7 @@
       filtered.forEach((track) => {
         const isCollected = collectedTracks.some(c => c.id === track.id);
         const inQueue = playlistQueue.some(q => q.id === track.id);
-        const isMine = currentUser && track.uploaderId === currentUser.uid;
+        const isMine = (currentUser && track.uploaderId === currentUser.uid) || track.uploaderId === 'local-user';
 
         const item = document.createElement('div');
         item.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-studio-bg/50 hover:bg-studio-card border border-transparent hover:border-studio-border transition-all';
@@ -1632,7 +1668,7 @@
         return;
       }
 
-      showToast(`Uploading ${audioFiles.length} track(s)...`, 'info');
+      showToast(`Adding ${audioFiles.length} track(s)...`, 'info');
       let lastUploadedTrack = null;
 
       for (const file of audioFiles) {
@@ -1640,6 +1676,7 @@
         const id = 'track-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
         const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
         const artist = `${sizeMb} MB • Uploaded Audio`;
+        const now = Date.now();
 
         // 1. Save locally in IndexedDB for instant offline/refresh playback
         try {
@@ -1649,24 +1686,11 @@
             artist,
             mimeType: file.type || 'audio/mpeg',
             blob: file,
-            createdAt: Date.now()
+            createdAt: now
           });
           blobUrlCache.set(id, URL.createObjectURL(file));
         } catch (err) {
           console.error('Could not save track to local cache:', err);
-        }
-
-        // 2. Upload audio chunks to shared cloud storage (up to 6 MB)
-        let cloudResult = { hasCloudAudio: false, chunkCount: 0 };
-        if (cloudEnabled && currentUser && db) {
-          try {
-            cloudResult = await uploadAudioChunksToCloud(id, file);
-            if (!cloudResult.hasCloudAudio && file.size > MAX_CLOUD_AUDIO_BYTES) {
-              showToast(`"${cleanName}" is over 6 MB (saved locally on this device).`, 'info');
-            }
-          } catch (err) {
-            console.error('Cloud audio chunk upload error:', err);
-          }
         }
 
         const trackMeta = {
@@ -1674,40 +1698,61 @@
           title: cleanName,
           artist,
           mimeType: file.type || 'audio/mpeg',
-          hasCloudAudio: cloudResult.hasCloudAudio,
-          chunkCount: cloudResult.chunkCount,
+          hasCloudAudio: false,
+          chunkCount: 0,
           uploaderId: currentUser ? currentUser.uid : 'local-user',
-          createdAt: Date.now()
+          createdAt: now
         };
 
-        // 3. Publish to Community, add to Collected Music, and add to Playlist Queue
-        if (cloudEnabled && currentUser && db) {
-          try {
-            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'community_tracks', id), trackMeta);
-            await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'collected_tracks', id), {
-              ...trackMeta,
-              collectedAt: Date.now()
-            });
-            await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'playlist_queue', id), {
-              ...trackMeta,
-              addedAt: Date.now()
-            });
-          } catch (err) {
-            console.error('Failed to sync uploaded track:', err);
-          }
-        }
-
-        // Ensure optimistic local availability so playback can start immediately
-        if (!communityTracks.some(t => t.id === id)) communityTracks.unshift(trackMeta);
+        // 2. Immediately show in Community, Collected Music, and Playlist Queue
+        if (!localUploadedTracks.some(t => t.id === id)) localUploadedTracks.unshift(trackMeta);
         if (!collectedTracks.some(t => t.id === id)) collectedTracks.unshift(trackMeta);
         if (!playlistQueue.some(t => t.id === id)) playlistQueue.push(trackMeta);
+        mergeCommunityTracks();
+        renderQueue();
+        renderCollected();
 
         lastUploadedTrack = trackMeta;
+
+        // 3. Publish metadata to Cloud immediately, then upload audio chunks in background
+        if (cloudEnabled && currentUser && db) {
+          (async () => {
+            try {
+              await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'community_tracks', id), trackMeta);
+              await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'collected_tracks', id), {
+                ...trackMeta,
+                collectedAt: now
+              });
+              await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'playlist_queue', id), {
+                ...trackMeta,
+                addedAt: now
+              });
+
+              if (file.size > MAX_CLOUD_AUDIO_BYTES) {
+                showToast(`"${cleanName}" is over 6 MB (shared metadata; audio stays local).`, 'info');
+                return;
+              }
+
+              const cloudResult = await uploadAudioChunksToCloud(id, file);
+              if (cloudResult.hasCloudAudio) {
+                const updatedMeta = { ...trackMeta, ...cloudResult };
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'community_tracks', id), updatedMeta);
+                await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'collected_tracks', id), {
+                  ...updatedMeta,
+                  collectedAt: now
+                });
+                await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'playlist_queue', id), {
+                  ...updatedMeta,
+                  addedAt: now
+                });
+              }
+            } catch (err) {
+              console.error('Failed to sync uploaded track to cloud:', err);
+            }
+          })();
+        }
       }
 
-      renderQueue();
-      renderCollected();
-      renderCommunity();
       showToast(`Uploaded ${audioFiles.length} track(s) to Community & Collected Music!`, 'success');
 
       if (lastUploadedTrack && !isPlaying) {
@@ -2095,12 +2140,14 @@
     // =========================================================================
     // 9. INITIALIZE CLOUD SYNC & APP ON LOAD
     // =========================================================================
-    async function loadLocalFallbackTracks() {
+    async function loadLocalTracks() {
       try {
         const savedTracks = await trackStorage.getAllTracks();
         savedTracks.forEach(rec => {
           if (rec.blob) {
-            blobUrlCache.set(rec.id, URL.createObjectURL(rec.blob));
+            if (!blobUrlCache.has(rec.id)) {
+              blobUrlCache.set(rec.id, URL.createObjectURL(rec.blob));
+            }
             const meta = {
               id: rec.id,
               title: rec.title,
@@ -2108,26 +2155,67 @@
               mimeType: rec.mimeType || 'audio/mpeg',
               hasCloudAudio: false,
               chunkCount: 0,
+              uploaderId: currentUser ? currentUser.uid : 'local-user',
               createdAt: rec.createdAt || Date.now()
             };
+            if (!localUploadedTracks.some(t => t.id === meta.id)) localUploadedTracks.push(meta);
             if (!collectedTracks.some(t => t.id === meta.id)) collectedTracks.push(meta);
-            if (!communityTracks.some(t => t.id === meta.id)) communityTracks.push(meta);
             if (!playlistQueue.some(t => t.id === meta.id)) playlistQueue.push(meta);
           }
         });
       } catch (err) {
         console.error('Could not load local tracks:', err);
       }
+      mergeCommunityTracks();
       renderQueue();
       renderCollected();
-      renderCommunity();
       if (playlistQueue.length > 0 && currentIndex === -1) loadTrack(0, false);
+    }
+
+    /**
+     * Publishes any previously uploaded local IndexedDB tracks to the shared
+     * Community collection if they are not already present in the cloud.
+     */
+    async function syncLocalUploadsToCommunity() {
+      if (!cloudEnabled || !currentUser || !db) return;
+      try {
+        const savedTracks = await trackStorage.getAllTracks();
+        for (const rec of savedTracks) {
+          const alreadyInCloud = cloudCommunityTracks.some(t => t.id === rec.id);
+          if (alreadyInCloud) continue;
+
+          const meta = {
+            id: rec.id,
+            title: rec.title,
+            artist: rec.artist,
+            mimeType: rec.mimeType || 'audio/mpeg',
+            hasCloudAudio: false,
+            chunkCount: 0,
+            uploaderId: currentUser.uid,
+            createdAt: rec.createdAt || Date.now()
+          };
+
+          if (rec.blob && rec.blob.size <= MAX_CLOUD_AUDIO_BYTES) {
+            const cloudResult = await uploadAudioChunksToCloud(rec.id, rec.blob);
+            meta.hasCloudAudio = cloudResult.hasCloudAudio;
+            meta.chunkCount = cloudResult.chunkCount;
+          }
+
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'community_tracks', rec.id), meta);
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'collected_tracks', rec.id), {
+            ...meta,
+            collectedAt: meta.createdAt
+          });
+        }
+      } catch (err) {
+        console.error('Background sync of local tracks failed:', err);
+      }
     }
 
     async function initCloudSync() {
       if (typeof __firebase_config === 'undefined' || !__firebase_config) {
         userIdDisplay.textContent = 'Offline Mode (Local Only)';
-        await loadLocalFallbackTracks();
+        setSyncBadge('local');
         return;
       }
 
@@ -2149,9 +2237,16 @@
           currentUser = cred.user;
         }
 
-        if (!currentUser) return;
+        if (!currentUser) {
+          setSyncBadge('local');
+          return;
+        }
+
         cloudEnabled = true;
         userIdDisplay.textContent = currentUser.uid;
+        setSyncBadge('live');
+
+        let didInitialLocalSync = false;
 
         // Subscribe to Public Community Tracks (RULE 1 & RULE 2)
         const communityCol = collection(db, 'artifacts', appId, 'public', 'data', 'community_tracks');
@@ -2160,12 +2255,17 @@
           (snapshot) => {
             const list = [];
             snapshot.forEach(docSnap => list.push(docSnap.data()));
-            list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-            communityTracks = list;
-            renderCommunity();
+            cloudCommunityTracks = list;
+            mergeCommunityTracks();
+
+            if (!didInitialLocalSync) {
+              didInitialLocalSync = true;
+              syncLocalUploadsToCommunity();
+            }
           },
           (err) => {
             console.error('Community sync error:', err);
+            setSyncBadge('local');
           }
         );
 
@@ -2176,8 +2276,14 @@
           (snapshot) => {
             const list = [];
             snapshot.forEach(docSnap => list.push(docSnap.data()));
-            list.sort((a, b) => (b.collectedAt || 0) - (a.collectedAt || 0));
-            collectedTracks = list;
+            // Merge any local tracks not yet synced so nothing disappears
+            const byId = new Map(list.map(t => [t.id, t]));
+            localUploadedTracks.forEach(t => {
+              if (!byId.has(t.id)) byId.set(t.id, t);
+            });
+            collectedTracks = Array.from(byId.values()).sort(
+              (a, b) => (b.collectedAt || b.createdAt || 0) - (a.collectedAt || a.createdAt || 0)
+            );
             renderCollected();
             renderCommunity();
           },
@@ -2194,7 +2300,9 @@
             const list = [];
             snapshot.forEach(docSnap => list.push(docSnap.data()));
             list.sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
-            playlistQueue = list;
+            if (list.length > 0 || localUploadedTracks.length === 0) {
+              playlistQueue = list;
+            }
 
             // Keep currentIndex synced with currentTrackId
             if (currentTrackId) {
@@ -2217,18 +2325,28 @@
       } catch (err) {
         console.error('Cloud sync initialization error:', err);
         userIdDisplay.textContent = 'Local Mode';
-        await loadLocalFallbackTracks();
+        setSyncBadge('local');
       }
     }
 
-    window.addEventListener('load', async () => {
+    let appBootstrapped = false;
+    async function bootstrapApp() {
+      if (appBootstrapped) return;
+      appBootstrapped = true;
       resizeCanvas();
       renderQueue();
       renderCollected();
       renderCommunity();
       drawVisualizer();
+      await loadLocalTracks();
       await initCloudSync();
-    });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootstrapApp);
+    } else {
+      bootstrapApp();
+    }
   </script>
 </body>
 </html>
