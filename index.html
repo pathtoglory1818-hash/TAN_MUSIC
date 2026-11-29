@@ -147,15 +147,9 @@
       <!-- Header Actions -->
       <div class="flex items-center gap-2 sm:gap-3">
         <span id="engine-status" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-studio-card border border-studio-border text-slate-300">
-          <span id="engine-status-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span id="engine-status-text">Web Audio Ready</span>
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>Web Audio Ready</span>
         </span>
-        <button id="capture-tab-btn" title="Route audio from YouTube Music or another browser tab" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-studio-card hover:bg-slate-800 active:scale-95 text-cyan-300 border border-cyan-500/40 text-sm font-semibold shadow-lg shadow-cyan-500/10 transition-all">
-          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.14 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
-          </svg>
-          <span id="capture-tab-label" class="hidden sm:inline">Capture Tab</span>
-        </button>
         <button id="upload-btn" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-sm font-semibold shadow-lg shadow-indigo-600/25 transition-all">
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
@@ -268,7 +262,7 @@
           <div class="flex items-center justify-between mb-4">
             <div>
               <h3 class="text-sm font-bold text-white">Playlist Queue</h3>
-              <p class="text-xs text-slate-400">Built-in synths + your local audio files</p>
+              <p class="text-xs text-slate-400">Built-in synths + your saved audio files</p>
             </div>
             <span id="track-count" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-studio-card text-slate-300 border border-studio-border">
               3 tracks
@@ -510,32 +504,106 @@
      */
 
     // =========================================================================
-    // 1. UI HELPER: Toast Notification System (Zero alert() usage)
+    // 1. TOAST NOTIFICATION UTILITY (Replaces alert/confirm)
     // =========================================================================
     function showToast(message, type = 'info') {
       const container = document.getElementById('toast-container');
-      const toast = document.createElement('div');
-      const colors = {
-        info: 'bg-studio-card border-indigo-500/50 text-slate-100',
-        success: 'bg-studio-card border-emerald-500/50 text-emerald-200',
-        error: 'bg-studio-card border-rose-500/50 text-rose-200'
+      if (!container) return;
+
+      const styles = {
+        info: 'bg-studio-card/95 border-indigo-500/40 text-slate-100',
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-100',
+        error: 'bg-rose-950/95 border-rose-500/40 text-rose-100'
       };
-      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs font-medium flex items-center gap-2 transition-all duration-300 translate-x-4 opacity-0 ${colors[type] || colors.info}`;
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 translate-y-0 opacity-100 ${styles[type] || styles.info}`;
       toast.textContent = message;
       container.appendChild(toast);
 
-      requestAnimationFrame(() => {
-        toast.classList.remove('translate-x-4', 'opacity-0');
-      });
-
       setTimeout(() => {
-        toast.classList.add('translate-x-4', 'opacity-0');
+        toast.classList.add('opacity-0', '-translate-y-2');
         setTimeout(() => toast.remove(), 300);
       }, 2800);
     }
 
     // =========================================================================
-    // 2. BUILT-IN PROCEDURAL SYNTH TRACKS (No external audio URLs required)
+    // 2. PERSISTENT AUDIO LIBRARY STORAGE (IndexedDB for Uploaded Audio Files)
+    // =========================================================================
+    class TrackStorage {
+      constructor(dbName = 'AuraDeckLibraryDB', storeName = 'tracks') {
+        this.dbName = dbName;
+        this.storeName = storeName;
+        this.db = null;
+      }
+
+      async open() {
+        if (this.db) return this.db;
+        return new Promise((resolve, reject) => {
+          const request = indexedDB.open(this.dbName, 1);
+          request.onupgradeneeded = (event) => {
+            const db = event.target.result;
+            if (!db.objectStoreNames.contains(this.storeName)) {
+              db.createObjectStore(this.storeName, { keyPath: 'id' });
+            }
+          };
+          request.onsuccess = (event) => {
+            this.db = event.target.result;
+            resolve(this.db);
+          };
+          request.onerror = (event) => reject(event.target.error);
+        });
+      }
+
+      async saveTrack(record) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.storeName, 'readwrite');
+          tx.objectStore(this.storeName).put(record);
+          tx.oncomplete = () => resolve();
+          tx.onerror = (event) => reject(event.target.error);
+        });
+      }
+
+      async getAllTracks() {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.storeName, 'readonly');
+          const req = tx.objectStore(this.storeName).getAll();
+          req.onsuccess = () => {
+            const records = req.result || [];
+            records.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+            resolve(records);
+          };
+          req.onerror = (event) => reject(event.target.error);
+        });
+      }
+
+      async deleteTrack(id) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.storeName, 'readwrite');
+          tx.objectStore(this.storeName).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = (event) => reject(event.target.error);
+        });
+      }
+
+      async clearAll() {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.storeName, 'readwrite');
+          tx.objectStore(this.storeName).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = (event) => reject(event.target.error);
+        });
+      }
+    }
+
+    const trackStorage = new TrackStorage();
+
+    // =========================================================================
+    // 3. BUILT-IN PROCEDURAL SYNTH TRACKS (No external audio URLs required)
     // =========================================================================
     const BUILTIN_TRACKS = [
       {
@@ -590,11 +658,6 @@
         this.audioEl = new Audio();
         this.audioEl.crossOrigin = 'anonymous';
         this.mediaSource = null;
-
-        // Live Tab Audio Capture (YouTube Music / Browser Tab)
-        this.liveStream = null;
-        this.liveSourceNode = null;
-        this.isCapturingTab = false;
 
         // State
         this.eqEnabled = true;
@@ -809,70 +872,6 @@
           const pan = Math.sin(this.orbitAngle);
           this.pannerNode.pan.setTargetAtTime(pan, this.ctx.currentTime, 0.04);
         }
-      }
-
-      // --- Live Tab Audio Capture (Route YouTube Music / Browser Tab into FX) ---
-
-      async startTabCapture(onEndedCallback) {
-        this.init();
-
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-          throw new Error('Tab audio capture is only supported on desktop browsers (Chrome, Edge, Brave).');
-        }
-
-        // Request tab share with raw stereo audio (disable voice processing filters)
-        const stream = await navigator.mediaDevices.getDisplayMedia({
-          video: true,
-          audio: {
-            echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: false
-          }
-        });
-
-        const audioTracks = stream.getAudioTracks();
-        if (audioTracks.length === 0) {
-          stream.getTracks().forEach(track => track.stop());
-          throw new Error('No audio detected. Please check "Also share tab audio" in the popup.');
-        }
-
-        this.stopTabCapture();
-
-        this.liveStream = stream;
-        this.liveSourceNode = this.ctx.createMediaStreamSource(stream);
-        this.liveSourceNode.connect(this.inputBus);
-        this.isCapturingTab = true;
-
-        // Clean up automatically if the user clicks the browser's "Stop sharing" bar
-        const handleStreamEnd = () => {
-          if (this.isCapturingTab) {
-            this.stopTabCapture();
-            if (typeof onEndedCallback === 'function') onEndedCallback();
-          }
-        };
-        audioTracks[0].addEventListener('ended', handleStreamEnd);
-        const videoTracks = stream.getVideoTracks();
-        if (videoTracks[0]) {
-          videoTracks[0].addEventListener('ended', handleStreamEnd);
-        }
-
-        return audioTracks[0].label || 'Live Browser Tab';
-      }
-
-      stopTabCapture() {
-        if (this.liveSourceNode) {
-          try {
-            this.liveSourceNode.disconnect();
-          } catch (e) {
-            // Ignore if already disconnected
-          }
-          this.liveSourceNode = null;
-        }
-        if (this.liveStream) {
-          this.liveStream.getTracks().forEach(track => track.stop());
-          this.liveStream = null;
-        }
-        this.isCapturingTab = false;
       }
 
       // --- Built-in Procedural Synth Playback ---
@@ -1090,10 +1089,6 @@
     const playlistContainer = document.getElementById('playlist-container');
     const trackCountEl = document.getElementById('track-count');
     const vizIdleHint = document.getElementById('viz-idle-hint');
-    const captureTabBtn = document.getElementById('capture-tab-btn');
-    const captureTabLabel = document.getElementById('capture-tab-label');
-    const engineStatusDot = document.getElementById('engine-status-dot');
-    const engineStatusText = document.getElementById('engine-status-text');
 
     function formatTime(seconds) {
       if (!isFinite(seconds) || seconds < 0) return '0:00';
@@ -1103,88 +1098,20 @@
     }
 
     function updatePlayUI() {
-      if (isPlaying || engine.isCapturingTab) {
-        vizIdleHint.classList.add('opacity-0');
-      } else {
-        vizIdleHint.classList.remove('opacity-0');
-      }
-
       if (isPlaying) {
+        vizIdleHint.classList.add('opacity-0');
         playIcon.classList.add('hidden');
         pauseIcon.classList.remove('hidden');
       } else {
+        vizIdleHint.classList.remove('opacity-0');
         playIcon.classList.remove('hidden');
         pauseIcon.classList.add('hidden');
       }
       renderPlaylist();
     }
 
-    function updateCaptureUI(active, sourceLabel = '') {
-      if (active) {
-        captureTabBtn.className = 'inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white border border-rose-400/50 text-sm font-semibold shadow-lg shadow-rose-600/25 transition-all';
-        captureTabLabel.textContent = 'Stop Capture';
-        engineStatusDot.className = 'w-2 h-2 rounded-full bg-rose-400 animate-ping';
-        engineStatusText.textContent = 'Live Tab Active';
-
-        trackTitleEl.textContent = sourceLabel || 'YouTube Music / Tab Audio';
-        trackArtistEl.textContent = 'Live Tab Routing • Mute source tab to prevent double audio';
-        trackBadgeEl.textContent = 'LIVE TAB';
-        trackBadgeEl.className = 'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse';
-        seekSlider.value = 100;
-        currentTimeEl.textContent = 'LIVE';
-        durationTimeEl.textContent = 'Streaming';
-      } else {
-        captureTabBtn.className = 'inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-studio-card hover:bg-slate-800 active:scale-95 text-cyan-300 border border-cyan-500/40 text-sm font-semibold shadow-lg shadow-cyan-500/10 transition-all';
-        captureTabLabel.textContent = 'Capture Tab';
-        engineStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-        engineStatusText.textContent = 'Web Audio Ready';
-      }
-      updatePlayUI();
-    }
-
-    async function startLiveTabCapture() {
-      try {
-        pauseCurrentTrack();
-        const label = await engine.startTabCapture(() => {
-          updateCaptureUI(false);
-          loadTrack(currentIndex, false);
-          showToast('Live Tab Audio capture ended');
-        });
-        updateCaptureUI(true, label);
-        showToast('Tab Audio connected! Tip: Mute the YouTube Music tab to hear only AuraDeck FX.', 'success');
-      } catch (err) {
-        if (err.name === 'NotAllowedError') {
-          showToast('Tab capture cancelled.', 'info');
-        } else {
-          showToast(err.message || 'Could not capture tab audio.', 'error');
-        }
-      }
-    }
-
-    function stopLiveTabCapture(silent = false) {
-      if (!engine.isCapturingTab) return;
-      engine.stopTabCapture();
-      updateCaptureUI(false);
-      loadTrack(currentIndex, false);
-      if (!silent) showToast('Stopped Live Tab Audio capture');
-    }
-
-    captureTabBtn.addEventListener('click', () => {
-      if (engine.isCapturingTab) {
-        stopLiveTabCapture();
-      } else {
-        startLiveTabCapture();
-      }
-    });
-
     function loadTrack(index, autoPlay = false) {
       if (index < 0 || index >= playlist.length) return;
-
-      // Stop live tab capture if user switches back to playlist tracks
-      if (engine.isCapturingTab) {
-        engine.stopTabCapture();
-        updateCaptureUI(false);
-      }
 
       // Stop current playback cleanly
       engine.stopSynthLoop();
@@ -1223,9 +1150,6 @@
     }
 
     function playCurrentTrack() {
-      if (engine.isCapturingTab) {
-        stopLiveTabCapture(true);
-      }
       engine.init();
       const track = playlist[currentIndex];
       if (!track) return;
@@ -1380,7 +1304,16 @@
           <div class="flex items-center gap-2 shrink-0">
             <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md ${
               track.type === 'synth' ? 'bg-cyan-500/15 text-cyan-300' : 'bg-indigo-500/15 text-indigo-300'
-            }">${track.type === 'synth' ? 'Synth' : 'Audio'}</span>
+            }">${track.type === 'synth' ? 'Synth' : 'Saved'}</span>
+            ${
+              track.type === 'file'
+                ? `<button data-delete-id="${track.id}" title="Remove track" class="delete-track-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors">
+                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                       <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                     </svg>
+                   </button>`
+                : ''
+            }
           </div>
         `;
 
@@ -1392,11 +1325,44 @@
           }
         });
 
+        // Individual delete button for uploaded tracks
+        const delBtn = item.querySelector('.delete-track-btn');
+        if (delBtn) {
+          delBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await removeUploadedTrack(idx);
+          });
+        }
+
         playlistContainer.appendChild(item);
       });
     }
 
-    function handleFiles(files) {
+    async function removeUploadedTrack(idx) {
+      const track = playlist[idx];
+      if (!track || track.type !== 'file') return;
+
+      try {
+        await trackStorage.deleteTrack(track.id);
+      } catch (err) {
+        console.error('Failed to delete track from storage:', err);
+      }
+
+      if (track.url) URL.revokeObjectURL(track.url);
+      playlist.splice(idx, 1);
+
+      if (idx === currentIndex) {
+        const nextIdx = Math.min(idx, playlist.length - 1);
+        loadTrack(nextIdx, false);
+      } else if (idx < currentIndex) {
+        currentIndex--;
+      }
+
+      renderPlaylist();
+      showToast(`Removed "${track.title}"`);
+    }
+
+    async function handleFiles(files) {
       const audioFiles = Array.from(files).filter(f => f.type.startsWith('audio/'));
       if (audioFiles.length === 0) {
         showToast('Please select valid audio files (MP3, WAV, OGG, etc.)', 'error');
@@ -1404,19 +1370,41 @@
       }
 
       const firstNewIndex = playlist.length;
-      audioFiles.forEach(file => {
+      let savedCount = 0;
+
+      for (const file of audioFiles) {
         const cleanName = file.name.replace(/\.[^/.]+$/, '');
+        const id = 'file-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+        const artist = `Saved File • ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+
+        try {
+          await trackStorage.saveTrack({
+            id,
+            title: cleanName,
+            artist,
+            blob: file,
+            createdAt: Date.now()
+          });
+          savedCount++;
+        } catch (err) {
+          console.error('Could not save track to IndexedDB:', err);
+        }
+
         playlist.push({
-          id: 'file-' + Date.now() + Math.random(),
+          id,
           title: cleanName,
-          artist: `Local File • ${(file.size / (1024 * 1024)).toFixed(1)} MB`,
+          artist,
           type: 'file',
           url: URL.createObjectURL(file)
         });
-      });
+      }
 
       renderPlaylist();
-      showToast(`Added ${audioFiles.length} track(s) to queue`, 'success');
+      if (savedCount === audioFiles.length) {
+        showToast(`Saved ${audioFiles.length} track(s) permanently`, 'success');
+      } else {
+        showToast(`Added ${audioFiles.length} track(s) to queue`, 'info');
+      }
       loadTrack(firstNewIndex, true);
     }
 
@@ -1427,15 +1415,20 @@
       fileInput.value = '';
     });
 
-    // Clear Uploaded Files
-    document.getElementById('clear-uploads-btn').addEventListener('click', () => {
+    // Clear Uploaded Files (from memory & persistent IndexedDB)
+    document.getElementById('clear-uploads-btn').addEventListener('click', async () => {
+      try {
+        await trackStorage.clearAll();
+      } catch (err) {
+        console.error('Failed to clear stored tracks:', err);
+      }
       playlist.forEach(t => {
         if (t.type === 'file' && t.url) URL.revokeObjectURL(t.url);
       });
       playlist = [...BUILTIN_TRACKS];
       loadTrack(0, false);
       renderPlaylist();
-      showToast('Cleared uploaded tracks');
+      showToast('Cleared all saved tracks');
     });
 
     // Drag and Drop support on Playlist section
@@ -1686,7 +1679,7 @@
       requestAnimationFrame(drawVisualizer);
 
       // Update 8D orbit panning if enabled
-      if ((isPlaying || engine.isCapturingTab) && engine.orbitEnabled) {
+      if (isPlaying && engine.orbitEnabled) {
         engine.updateOrbitPan();
       }
 
@@ -1794,8 +1787,28 @@
     // =========================================================================
     // 8. INITIALIZE APP ON LOAD
     // =========================================================================
-    window.addEventListener('load', () => {
+    // 8. INITIALIZE APP ON LOAD (Restore Saved Uploaded Tracks)
+    // =========================================================================
+    window.addEventListener('load', async () => {
       resizeCanvas();
+
+      try {
+        const savedTracks = await trackStorage.getAllTracks();
+        savedTracks.forEach(rec => {
+          if (rec.blob) {
+            playlist.push({
+              id: rec.id,
+              title: rec.title,
+              artist: rec.artist,
+              type: 'file',
+              url: URL.createObjectURL(rec.blob)
+            });
+          }
+        });
+      } catch (err) {
+        console.error('Could not load saved tracks:', err);
+      }
+
       renderPlaylist();
       loadTrack(0, false);
       drawVisualizer();
