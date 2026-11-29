@@ -188,7 +188,7 @@
             <canvas id="visualizer-canvas" class="w-full h-full block"></canvas>
             <div id="viz-idle-hint" class="absolute inset-0 flex items-center justify-center pointer-events-none transition-opacity duration-300">
               <span class="text-xs text-slate-500 font-medium bg-studio-panel/80 px-3 py-1.5 rounded-full border border-studio-border">
-                Press Play to activate Audio Engine
+                Upload or collect a track &amp; press Play
               </span>
             </div>
           </div>
@@ -196,11 +196,11 @@
           <!-- Track Info -->
           <div class="flex items-start justify-between gap-3 mb-4 relative z-10">
             <div class="min-w-0">
-              <h2 id="track-title" class="text-xl font-bold text-white truncate">Midnight Synthwave</h2>
-              <p id="track-artist" class="text-sm text-slate-400 truncate">Built-in Synth Engine • 110 BPM</p>
+              <h2 id="track-title" class="text-xl font-bold text-white truncate">No Track Selected</h2>
+              <p id="track-artist" class="text-sm text-slate-400 truncate">Upload music or collect from Community</p>
             </div>
-            <span id="track-badge" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-              SYNTH
+            <span id="track-badge" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-400 border border-studio-border">
+              IDLE
             </span>
           </div>
 
@@ -209,7 +209,7 @@
             <input type="range" id="seek-slider" min="0" max="100" value="0" step="0.1" class="w-full" />
             <div class="flex justify-between text-xs font-medium text-slate-400 mt-1.5">
               <span id="current-time">0:00</span>
-              <span id="duration-time">∞ Loop</span>
+              <span id="duration-time">0:00</span>
             </div>
           </div>
 
@@ -257,27 +257,85 @@
           </div>
         </section>
 
-        <!-- Playlist & Drag-Drop Upload Zone -->
+        <!-- Library & Playlist Tabs Card (Queue / Collected / Community) -->
         <section id="drop-zone" class="rounded-2xl bg-studio-panel border border-studio-border p-5 shadow-xl transition-colors">
-          <div class="flex items-center justify-between mb-4">
-            <div>
-              <h3 class="text-sm font-bold text-white">Playlist Queue</h3>
-              <p class="text-xs text-slate-400">Built-in synths + your saved audio files</p>
+          <!-- Tab Navigation -->
+          <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-studio-bg border border-studio-border mb-4">
+            <button data-tab="queue" class="library-tab-btn flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white shadow-sm transition-all">
+              <span class="truncate">Queue</span>
+              <span id="queue-count-badge" class="px-1.5 py-0.5 rounded-md text-[10px] bg-white/20 text-white">0</span>
+            </button>
+            <button data-tab="collected" class="library-tab-btn flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all">
+              <span class="truncate">Collected</span>
+              <span id="collected-count-badge" class="px-1.5 py-0.5 rounded-md text-[10px] bg-studio-card text-slate-300">0</span>
+            </button>
+            <button data-tab="community" class="library-tab-btn flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all">
+              <span class="truncate">Community</span>
+              <span id="community-count-badge" class="px-1.5 py-0.5 rounded-md text-[10px] bg-studio-card text-slate-300">0</span>
+            </button>
+          </div>
+
+          <!-- TAB 1: Playlist Queue -->
+          <div id="tab-panel-queue" class="library-tab-panel">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h3 class="text-sm font-bold text-white">Playlist Queue</h3>
+                <p class="text-xs text-slate-400">Tracks lined up to play now</p>
+              </div>
+              <button id="clear-queue-btn" class="text-xs text-rose-400 hover:text-rose-300 font-medium hidden">Clear Queue</button>
             </div>
-            <span id="track-count" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-studio-card text-slate-300 border border-studio-border">
-              3 tracks
-            </span>
+            <div id="playlist-container" class="flex flex-col gap-2 max-h-72 overflow-y-auto pr-1">
+              <!-- Populated by JS -->
+            </div>
           </div>
 
-          <!-- Track List Container -->
-          <div id="playlist-container" class="flex flex-col gap-2 max-h-64 overflow-y-auto pr-1">
-            <!-- Dynamically populated by JS -->
+          <!-- TAB 2: Collected Music (User's Library + Uploads) -->
+          <div id="tab-panel-collected" class="library-tab-panel hidden">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-sm font-bold text-white">Collected Music</h3>
+                <p class="text-xs text-slate-400">Your uploads &amp; songs collected from Community</p>
+              </div>
+              <button id="collected-upload-btn" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 text-xs font-semibold transition-all">
+                + Upload
+              </button>
+            </div>
+            <div id="collected-container" class="flex flex-col gap-2 max-h-72 overflow-y-auto pr-1">
+              <!-- Populated by JS -->
+            </div>
           </div>
 
-          <!-- Drop Hint -->
+          <!-- TAB 3: Community (Everyone's Uploaded Music) -->
+          <div id="tab-panel-community" class="library-tab-panel hidden">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-sm font-bold text-white">Everyone's Music</h3>
+                <p class="text-xs text-slate-400">Browse &amp; collect tracks uploaded by anyone</p>
+              </div>
+              <span id="community-sync-badge" class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                Live
+              </span>
+            </div>
+
+            <!-- Search Filter -->
+            <div class="mb-3">
+              <input type="text" id="community-search" placeholder="Search community tracks..." class="w-full px-3 py-2 rounded-xl bg-studio-bg border border-studio-border text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors" />
+            </div>
+
+            <div id="community-container" class="flex flex-col gap-2 max-h-64 overflow-y-auto pr-1">
+              <!-- Populated by JS -->
+            </div>
+
+            <!-- User ID Display for Multi-user Discoverability -->
+            <div class="mt-3 pt-2.5 border-t border-studio-border/60 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span class="truncate">Your ID: <code id="user-id-display" class="text-slate-300 font-mono select-all">Connecting...</code></span>
+            </div>
+          </div>
+
+          <!-- Drag & Drop Footer Hint -->
           <div class="mt-4 pt-3 border-t border-studio-border/60 flex items-center justify-between gap-2 text-xs text-slate-400">
-            <span>Drag & drop MP3, WAV, or OGG files here</span>
-            <button id="clear-uploads-btn" class="text-rose-400 hover:text-rose-300 font-medium hidden">Clear Uploads</button>
+            <span>Drag &amp; drop MP3, WAV, or OGG here to upload &amp; share</span>
           </div>
         </section>
       </div>
@@ -495,12 +553,16 @@
   </main>
 
   <!-- Main Application Script -->
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
     /**
      * AuraDeck Sound Control Studio
-     * Uses Web Audio API for real-time audio synthesis, local file playback,
-     * 5-band equalization, stereo panning, 8D orbit modulation, procedural reverb,
-     * delay/echo, dynamic bass boost, and canvas visualization.
+     * Uses Web Audio API for real-time audio processing (5-band EQ, stereo panning,
+     * 8D orbit modulation, procedural reverb, delay/echo, dynamic bass boost,
+     * and canvas visualization) + shared Community Library & Collected Music sync.
      */
 
     // =========================================================================
@@ -528,7 +590,7 @@
     }
 
     // =========================================================================
-    // 2. PERSISTENT AUDIO LIBRARY STORAGE (IndexedDB for Uploaded Audio Files)
+    // 2. LOCAL BINARY CACHE (IndexedDB for Fast Offline/Refresh Audio Playback)
     // =========================================================================
     class TrackStorage {
       constructor(dbName = 'AuraDeckLibraryDB', storeName = 'tracks') {
@@ -562,6 +624,16 @@
           tx.objectStore(this.storeName).put(record);
           tx.oncomplete = () => resolve();
           tx.onerror = (event) => reject(event.target.error);
+        });
+      }
+
+      async getTrack(id) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.storeName, 'readonly');
+          const req = tx.objectStore(this.storeName).get(id);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = (event) => reject(event.target.error);
         });
       }
 
@@ -603,36 +675,6 @@
     const trackStorage = new TrackStorage();
 
     // =========================================================================
-    // 3. BUILT-IN PROCEDURAL SYNTH TRACKS (No external audio URLs required)
-    // =========================================================================
-    const BUILTIN_TRACKS = [
-      {
-        id: 'synth-1',
-        title: 'Midnight Synthwave',
-        artist: 'Built-in Synth Engine • 110 BPM',
-        type: 'synth',
-        bpm: 110,
-        preset: 'synthwave'
-      },
-      {
-        id: 'synth-2',
-        title: 'Rainy Lo-Fi Chill',
-        artist: 'Built-in Synth Engine • 82 BPM',
-        type: 'synth',
-        bpm: 82,
-        preset: 'lofi'
-      },
-      {
-        id: 'synth-3',
-        title: 'Deep Space Ambient',
-        artist: 'Built-in Synth Engine • 68 BPM',
-        type: 'synth',
-        bpm: 68,
-        preset: 'ambient'
-      }
-    ];
-
-    // =========================================================================
     // 3. WEB AUDIO API ENGINE & SOUND CONTROL SYSTEMS
     // =========================================================================
     class SoundStudioEngine {
@@ -654,7 +696,7 @@
         this.masterGain = null;
         this.analyser = null;
 
-        // HTML Audio element for uploaded files
+        // HTML Audio element for uploaded & community audio playback
         this.audioEl = new Audio();
         this.audioEl.crossOrigin = 'anonymous';
         this.mediaSource = null;
@@ -668,13 +710,6 @@
         this.orbitEnabled = false;
         this.orbitAngle = 0;
         this.playbackSpeed = 1.0;
-
-        // Built-in Synth Sequencer State
-        this.synthTimer = null;
-        this.synthStep = 0;
-        this.activeSynthPreset = null;
-        this.synthBpm = 110;
-        this.synthStartTime = 0;
       }
 
       /**
@@ -692,7 +727,7 @@
           const AudioContextClass = window.AudioContext || window.webkitAudioContext;
           this.ctx = new AudioContextClass();
 
-          // Create Input Bus (both HTMLAudioElement and Synth connect here)
+          // Create Input Bus
           this.inputBus = this.ctx.createGain();
           this.inputBus.gain.value = 1.0;
 
@@ -749,7 +784,6 @@
           this.analyser.smoothingTimeConstant = 0.82;
 
           // Wire the Audio Graph
-          // Input -> EQ0 -> EQ1 -> EQ2 -> EQ3 -> EQ4 -> BassBoost -> Panner
           let currentNode = this.inputBus;
           this.eqBands.forEach(band => {
             currentNode.connect(band);
@@ -785,9 +819,6 @@
         }
       }
 
-      /**
-       * Procedurally generates a stereo reverb impulse response buffer
-       */
       createReverbImpulse(duration, decay) {
         const sampleRate = this.ctx.sampleRate;
         const length = sampleRate * duration;
@@ -800,8 +831,6 @@
         }
         return impulse;
       }
-
-      // --- Sound Control Setters ---
 
       setMasterVolume(percent) {
         this.volume = percent / 100;
@@ -860,10 +889,6 @@
       setSpeed(speed) {
         this.playbackSpeed = speed;
         this.audioEl.playbackRate = speed;
-        // If synth is playing, restart timer with adjusted tempo
-        if (this.synthTimer && this.activeSynthPreset) {
-          this.startSynthLoop(this.activeSynthPreset, this.synthBpm, false);
-        }
       }
 
       updateOrbitPan() {
@@ -873,194 +898,143 @@
           this.pannerNode.pan.setTargetAtTime(pan, this.ctx.currentTime, 0.04);
         }
       }
-
-      // --- Built-in Procedural Synth Playback ---
-
-      startSynthLoop(preset, bpm, resetStep = true) {
-        this.init();
-        this.stopSynthLoop();
-        this.activeSynthPreset = preset;
-        this.synthBpm = bpm;
-        if (resetStep) {
-          this.synthStep = 0;
-          this.synthStartTime = Date.now();
-        }
-
-        // 16th-note step duration in ms adjusted by playbackSpeed
-        const effectiveBpm = bpm * this.playbackSpeed;
-        const stepMs = (60 / effectiveBpm / 4) * 1000;
-
-        this.triggerSynthStep(preset, this.synthStep);
-        this.synthTimer = setInterval(() => {
-          this.synthStep = (this.synthStep + 1) % 32;
-          this.triggerSynthStep(preset, this.synthStep);
-        }, stepMs);
-      }
-
-      stopSynthLoop() {
-        if (this.synthTimer) {
-          clearInterval(this.synthTimer);
-          this.synthTimer = null;
-        }
-      }
-
-      /**
-       * Synthesizes musical notes, chords, basslines, and drums into this.inputBus
-       */
-      triggerSynthStep(preset, step) {
-        if (!this.ctx || !this.inputBus) return;
-        const now = this.ctx.currentTime;
-
-        if (preset === 'synthwave') {
-          // Bassline (A2, F2, C3, G2 progression)
-          const bassNotes = [110, 110, 110, 110, 87.31, 87.31, 87.31, 87.31, 130.81, 130.81, 130.81, 130.81, 98.0, 98.0, 98.0, 98.0];
-          if (step % 2 === 0) {
-            const freq = bassNotes[Math.floor(step / 2) % bassNotes.length];
-            this.playTone(freq, 'sawtooth', 0.22, 0.22, 650, now);
-          }
-          // Arpeggio Lead
-          const arp = [440, 523.25, 659.25, 523.25, 349.23, 440, 523.25, 440, 523.25, 659.25, 783.99, 659.25, 392, 493.88, 587.33, 493.88];
-          const arpFreq = arp[step % arp.length];
-          this.playTone(arpFreq, 'triangle', 0.14, 0.12, 2400, now);
-
-          // Kick on 0, 4, 8, 12...
-          if (step % 4 === 0) this.playKick(now, 0.45);
-          // Snare on 4, 12, 20, 28
-          if (step % 8 === 4) this.playSnare(now, 0.2);
-        } else if (preset === 'lofi') {
-          // Warm Mellow Chords every 8 steps
-          const chords = [
-            [261.63, 329.63, 392.0, 493.88], // Cmaj7
-            [220.0, 261.63, 329.63, 392.0],  // Am7
-            [174.61, 220.0, 261.63, 329.63], // Fmaj7
-            [196.0, 246.94, 293.66, 349.23]  // G7
-          ];
-          if (step % 8 === 0) {
-            const chord = chords[Math.floor(step / 8) % chords.length];
-            chord.forEach(freq => this.playTone(freq, 'sine', 1.4, 0.11, 1200, now));
-          }
-          // Gentle Lo-Fi Beat
-          if (step % 8 === 0 || step % 16 === 10) this.playKick(now, 0.35);
-          if (step % 8 === 4) this.playSnare(now, 0.12);
-          if (step % 2 === 0) this.playHiHat(now, 0.04);
-        } else if (preset === 'ambient') {
-          // Evolving Space Pads
-          const pads = [
-            [130.81, 196.0, 246.94, 329.63],
-            [146.83, 220.0, 261.63, 392.0]
-          ];
-          if (step % 16 === 0) {
-            const pad = pads[Math.floor(step / 16) % pads.length];
-            pad.forEach(freq => this.playTone(freq, 'sine', 3.2, 0.12, 900, now, 0.6));
-          }
-          // Occasional Shimmering Bell
-          const bells = [523.25, 659.25, 783.99, 987.77, 1046.5];
-          if (step % 6 === 0) {
-            const bell = bells[Math.floor(Math.random() * bells.length)];
-            this.playTone(bell, 'triangle', 1.2, 0.08, 3200, now, 0.05);
-          }
-        }
-      }
-
-      playTone(freq, type, duration, volume, cutoff, startTime, attack = 0.015) {
-        const osc = this.ctx.createOscillator();
-        const filter = this.ctx.createBiquadFilter();
-        const gain = this.ctx.createGain();
-
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, startTime);
-
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(cutoff, startTime);
-
-        gain.gain.setValueAtTime(0.0001, startTime);
-        gain.gain.linearRampToValueAtTime(volume, startTime + attack);
-        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.inputBus);
-
-        osc.start(startTime);
-        osc.stop(startTime + duration + 0.05);
-      }
-
-      playKick(startTime, volume) {
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.frequency.setValueAtTime(140, startTime);
-        osc.frequency.exponentialRampToValueAtTime(38, startTime + 0.14);
-
-        gain.gain.setValueAtTime(volume, startTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.22);
-
-        osc.connect(gain);
-        gain.connect(this.inputBus);
-
-        osc.start(startTime);
-        osc.stop(startTime + 0.24);
-      }
-
-      playSnare(startTime, volume) {
-        const bufferSize = this.ctx.sampleRate * 0.12;
-        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-
-        const noise = this.ctx.createBufferSource();
-        noise.buffer = buffer;
-
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.value = 1800;
-
-        const gain = this.ctx.createGain();
-        gain.gain.setValueAtTime(volume, startTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.12);
-
-        noise.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.inputBus);
-
-        noise.start(startTime);
-      }
-
-      playHiHat(startTime, volume) {
-        const bufferSize = this.ctx.sampleRate * 0.04;
-        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-
-        const noise = this.ctx.createBufferSource();
-        noise.buffer = buffer;
-
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'highpass';
-        filter.frequency.value = 7000;
-
-        const gain = this.ctx.createGain();
-        gain.gain.setValueAtTime(volume, startTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.04);
-
-        noise.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.inputBus);
-
-        noise.start(startTime);
-      }
     }
 
     // =========================================================================
-    // 4. APPLICATION STATE & PLAYER CONTROLLER
+    // 4. CLOUD SYNC & AUDIO CHUNK HELPERS (Community + Collected + Queue)
+    // =========================================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'auradeck-default';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let cloudEnabled = false;
+
+    const MAX_CLOUD_AUDIO_BYTES = 6 * 1024 * 1024; // 6 MB cap for cloud audio chunking
+    const CHUNK_CHAR_SIZE = 500000; // ~500KB per document (well under 1MB limit)
+    const blobUrlCache = new Map();
+
+    function arrayBufferToBase64(buffer) {
+      let binary = '';
+      const bytes = new Uint8Array(buffer);
+      const step = 0x8000;
+      for (let i = 0; i < bytes.length; i += step) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+      }
+      return btoa(binary);
+    }
+
+    function base64ToBlob(base64, mimeType) {
+      const binaryString = atob(base64);
+      const len = binaryString.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+      return new Blob([bytes], { type: mimeType || 'audio/mpeg' });
+    }
+
+    async function uploadAudioChunksToCloud(trackId, file) {
+      if (!cloudEnabled || !currentUser || !db) return { hasCloudAudio: false, chunkCount: 0 };
+      if (file.size > MAX_CLOUD_AUDIO_BYTES) {
+        return { hasCloudAudio: false, chunkCount: 0 };
+      }
+
+      const arrayBuffer = await file.arrayBuffer();
+      const base64 = arrayBufferToBase64(arrayBuffer);
+      const chunkCount = Math.ceil(base64.length / CHUNK_CHAR_SIZE);
+
+      for (let i = 0; i < chunkCount; i++) {
+        const chunkData = base64.slice(i * CHUNK_CHAR_SIZE, (i + 1) * CHUNK_CHAR_SIZE);
+        const chunkRef = doc(db, 'artifacts', appId, 'public', 'data', 'community_audio_chunks', `${trackId}_chunk_${i}`);
+        await setDoc(chunkRef, {
+          trackId,
+          index: i,
+          data: chunkData
+        });
+      }
+
+      return { hasCloudAudio: true, chunkCount };
+    }
+
+    /**
+     * Resolves a playable Blob URL for any track:
+     * 1. In-memory URL cache
+     * 2. Local IndexedDB cache
+     * 3. Shared cloud audio chunks (reassembled and cached locally)
+     */
+    async function resolveTrackAudioUrl(track) {
+      if (!track) return null;
+      if (blobUrlCache.has(track.id)) {
+        return blobUrlCache.get(track.id);
+      }
+
+      // Check local IndexedDB cache
+      try {
+        const localRec = await trackStorage.getTrack(track.id);
+        if (localRec && localRec.blob) {
+          const url = URL.createObjectURL(localRec.blob);
+          blobUrlCache.set(track.id, url);
+          return url;
+        }
+      } catch (err) {
+        console.error('Local cache read error:', err);
+      }
+
+      // Download from shared cloud chunks if available
+      if (cloudEnabled && currentUser && db && track.hasCloudAudio && track.chunkCount > 0) {
+        try {
+          showToast(`Loading "${track.title}"...`, 'info');
+          let fullBase64 = '';
+          for (let i = 0; i < track.chunkCount; i++) {
+            const chunkRef = doc(db, 'artifacts', appId, 'public', 'data', 'community_audio_chunks', `${track.id}_chunk_${i}`);
+            const snap = await getDoc(chunkRef);
+            if (!snap.exists()) {
+              throw new Error(`Missing audio chunk ${i}`);
+            }
+            fullBase64 += snap.data().data;
+          }
+
+          const blob = base64ToBlob(fullBase64, track.mimeType || 'audio/mpeg');
+          // Cache locally for instant playback next time
+          await trackStorage.saveTrack({
+            id: track.id,
+            title: track.title,
+            artist: track.artist,
+            mimeType: track.mimeType || 'audio/mpeg',
+            blob,
+            createdAt: track.createdAt || Date.now()
+          });
+
+          const url = URL.createObjectURL(blob);
+          blobUrlCache.set(track.id, url);
+          return url;
+        } catch (err) {
+          console.error('Cloud audio download failed:', err);
+          showToast('Could not load audio for this track.', 'error');
+          return null;
+        }
+      }
+
+      showToast('Audio file is only available on the uploader’s device.', 'error');
+      return null;
+    }
+
+    // =========================================================================
+    // 5. APPLICATION STATE & PLAYER CONTROLLER
     // =========================================================================
     const engine = new SoundStudioEngine();
 
-    let playlist = [...BUILTIN_TRACKS];
-    let currentIndex = 0;
+    let playlistQueue = [];     // Tracks currently in Playlist Queue tab
+    let collectedTracks = [];   // Tracks in user's Collected Music tab
+    let communityTracks = [];   // Everyone's uploaded tracks in Community tab
+    let currentIndex = -1;
+    let currentTrackId = null;
     let isPlaying = false;
     let isLooping = true;
     let isShuffling = false;
     let vizMode = 'bars';
+    let activeTab = 'queue';
+    let communitySearchQuery = '';
 
     // EQ Presets (dB values for 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz)
     const EQ_PRESETS = {
@@ -1087,8 +1061,21 @@
     const currentTimeEl = document.getElementById('current-time');
     const durationTimeEl = document.getElementById('duration-time');
     const playlistContainer = document.getElementById('playlist-container');
-    const trackCountEl = document.getElementById('track-count');
+    const collectedContainer = document.getElementById('collected-container');
+    const communityContainer = document.getElementById('community-container');
+    const queueCountBadge = document.getElementById('queue-count-badge');
+    const collectedCountBadge = document.getElementById('collected-count-badge');
+    const communityCountBadge = document.getElementById('community-count-badge');
     const vizIdleHint = document.getElementById('viz-idle-hint');
+    const userIdDisplay = document.getElementById('user-id-display');
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
 
     function formatTime(seconds) {
       if (!isFinite(seconds) || seconds < 0) return '0:00';
@@ -1107,39 +1094,63 @@
         playIcon.classList.remove('hidden');
         pauseIcon.classList.add('hidden');
       }
-      renderPlaylist();
+      renderQueue();
     }
 
-    function loadTrack(index, autoPlay = false) {
-      if (index < 0 || index >= playlist.length) return;
+    function resetPlayerDisplay() {
+      engine.audioEl.pause();
+      engine.audioEl.removeAttribute('src');
+      engine.audioEl.load();
+      currentIndex = -1;
+      currentTrackId = null;
+      isPlaying = false;
+      trackTitleEl.textContent = 'No Track Selected';
+      trackArtistEl.textContent = 'Upload music or collect from Community';
+      trackBadgeEl.textContent = 'IDLE';
+      trackBadgeEl.className = 'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-400 border border-studio-border';
+      seekSlider.value = 0;
+      currentTimeEl.textContent = '0:00';
+      durationTimeEl.textContent = '0:00';
+      updatePlayUI();
+    }
 
-      // Stop current playback cleanly
-      engine.stopSynthLoop();
+    async function loadTrack(index, autoPlay = false) {
+      if (index < 0 || index >= playlistQueue.length) {
+        resetPlayerDisplay();
+        return;
+      }
+
       engine.audioEl.pause();
       engine.audioEl.currentTime = 0;
 
       currentIndex = index;
-      const track = playlist[currentIndex];
+      const track = playlistQueue[currentIndex];
+      currentTrackId = track.id;
 
       trackTitleEl.textContent = track.title;
       trackArtistEl.textContent = track.artist;
+      trackBadgeEl.textContent = track.hasCloudAudio ? 'CLOUD' : 'LOCAL';
+      trackBadgeEl.className = track.hasCloudAudio
+        ? 'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
+        : 'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30';
 
-      if (track.type === 'synth') {
-        trackBadgeEl.textContent = 'SYNTH';
-        trackBadgeEl.className = 'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
-        seekSlider.value = 0;
-        currentTimeEl.textContent = '0:00';
-        durationTimeEl.textContent = '∞ Loop';
-      } else {
-        trackBadgeEl.textContent = 'LOCAL';
-        trackBadgeEl.className = 'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30';
-        engine.audioEl.src = track.url;
-        engine.audioEl.playbackRate = engine.playbackSpeed;
-        engine.audioEl.loop = isLooping;
-        seekSlider.value = 0;
-        currentTimeEl.textContent = '0:00';
-        durationTimeEl.textContent = '0:00';
+      seekSlider.value = 0;
+      currentTimeEl.textContent = '0:00';
+      durationTimeEl.textContent = '0:00';
+
+      const audioUrl = await resolveTrackAudioUrl(track);
+      if (!audioUrl) {
+        isPlaying = false;
+        updatePlayUI();
+        return;
       }
+
+      // Guard in case user switched tracks while loading
+      if (currentTrackId !== track.id) return;
+
+      engine.audioEl.src = audioUrl;
+      engine.audioEl.playbackRate = engine.playbackSpeed;
+      engine.audioEl.loop = isLooping;
 
       if (autoPlay) {
         playCurrentTrack();
@@ -1150,30 +1161,31 @@
     }
 
     function playCurrentTrack() {
-      engine.init();
-      const track = playlist[currentIndex];
-      if (!track) return;
+      if (playlistQueue.length === 0) {
+        showToast('Add a track to your Playlist Queue first', 'info');
+        return;
+      }
+      if (currentIndex < 0 || currentIndex >= playlistQueue.length) {
+        loadTrack(0, true);
+        return;
+      }
+      if (!engine.audioEl.src) {
+        loadTrack(currentIndex, true);
+        return;
+      }
 
-      if (track.type === 'synth') {
-        engine.audioEl.pause();
-        engine.startSynthLoop(track.preset, track.bpm, true);
+      engine.init();
+      engine.audioEl.playbackRate = engine.playbackSpeed;
+      engine.audioEl.play().then(() => {
         isPlaying = true;
         updatePlayUI();
-      } else {
-        engine.stopSynthLoop();
-        engine.audioEl.playbackRate = engine.playbackSpeed;
-        engine.audioEl.play().then(() => {
-          isPlaying = true;
-          updatePlayUI();
-        }).catch(err => {
-          console.error('Playback failed:', err);
-          showToast('Unable to play this audio file.', 'error');
-        });
-      }
+      }).catch(err => {
+        console.error('Playback failed:', err);
+        showToast('Unable to play this audio file.', 'error');
+      });
     }
 
     function pauseCurrentTrack() {
-      engine.stopSynthLoop();
       engine.audioEl.pause();
       isPlaying = false;
       updatePlayUI();
@@ -1188,21 +1200,21 @@
     }
 
     function nextTrack() {
-      if (playlist.length === 0) return;
+      if (playlistQueue.length === 0) return;
       let nextIdx;
-      if (isShuffling && playlist.length > 1) {
+      if (isShuffling && playlistQueue.length > 1) {
         do {
-          nextIdx = Math.floor(Math.random() * playlist.length);
+          nextIdx = Math.floor(Math.random() * playlistQueue.length);
         } while (nextIdx === currentIndex);
       } else {
-        nextIdx = (currentIndex + 1) % playlist.length;
+        nextIdx = (currentIndex + 1) % playlistQueue.length;
       }
       loadTrack(nextIdx, true);
     }
 
     function prevTrack() {
-      if (playlist.length === 0) return;
-      const prevIdx = (currentIndex - 1 + playlist.length) % playlist.length;
+      if (playlistQueue.length === 0) return;
+      const prevIdx = (currentIndex - 1 + playlistQueue.length) % playlistQueue.length;
       loadTrack(prevIdx, true);
     }
 
@@ -1212,8 +1224,7 @@
     });
 
     engine.audioEl.addEventListener('timeupdate', () => {
-      const track = playlist[currentIndex];
-      if (track && track.type === 'file' && engine.audioEl.duration) {
+      if (engine.audioEl.duration) {
         const pct = (engine.audioEl.currentTime / engine.audioEl.duration) * 100;
         seekSlider.value = pct;
         currentTimeEl.textContent = formatTime(engine.audioEl.currentTime);
@@ -1228,8 +1239,7 @@
 
     // Seek Bar Interaction
     seekSlider.addEventListener('input', (e) => {
-      const track = playlist[currentIndex];
-      if (track && track.type === 'file' && engine.audioEl.duration) {
+      if (engine.audioEl.duration) {
         engine.audioEl.currentTime = (e.target.value / 100) * engine.audioEl.duration;
       }
     });
@@ -1263,26 +1273,191 @@
     });
 
     // =========================================================================
-    // 5. PLAYLIST RENDERING & LOCAL AUDIO UPLOAD (Click + Drag & Drop)
+    // 6. TAB SWITCHING & LIBRARY OPERATIONS (Queue / Collected / Community)
     // =========================================================================
-    function renderPlaylist() {
+    function switchTab(tabName) {
+      activeTab = tabName;
+      document.querySelectorAll('.library-tab-btn').forEach(btn => {
+        const isSelected = btn.dataset.tab === tabName;
+        btn.className = isSelected
+          ? 'library-tab-btn flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white shadow-sm transition-all'
+          : 'library-tab-btn flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all';
+        const badge = btn.querySelector('span:last-child');
+        if (badge) {
+          badge.className = isSelected
+            ? 'px-1.5 py-0.5 rounded-md text-[10px] bg-white/20 text-white'
+            : 'px-1.5 py-0.5 rounded-md text-[10px] bg-studio-card text-slate-300';
+        }
+      });
+
+      document.querySelectorAll('.library-tab-panel').forEach(panel => {
+        panel.classList.toggle('hidden', panel.id !== `tab-panel-${tabName}`);
+      });
+    }
+
+    document.querySelectorAll('.library-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById('community-search').addEventListener('input', (e) => {
+      communitySearchQuery = e.target.value.trim().toLowerCase();
+      renderCommunity();
+    });
+
+    // --- Queue Actions ---
+    async function addTrackToQueue(track, autoPlay = false) {
+      const existingIdx = playlistQueue.findIndex(t => t.id === track.id);
+      if (existingIdx !== -1) {
+        if (autoPlay) {
+          loadTrack(existingIdx, true);
+        } else {
+          showToast(`"${track.title}" is already in Playlist Queue`);
+        }
+        return;
+      }
+
+      const queueRecord = {
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        mimeType: track.mimeType || 'audio/mpeg',
+        hasCloudAudio: Boolean(track.hasCloudAudio),
+        chunkCount: track.chunkCount || 0,
+        uploaderId: track.uploaderId || '',
+        addedAt: Date.now()
+      };
+
+      if (cloudEnabled && currentUser && db) {
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'playlist_queue', track.id), queueRecord);
+        } catch (err) {
+          console.error('Failed to persist queue track:', err);
+          playlistQueue.push(queueRecord);
+          renderQueue();
+        }
+      } else {
+        playlistQueue.push(queueRecord);
+        renderQueue();
+      }
+
+      showToast(`Added "${track.title}" to Playlist Queue`, 'success');
+      if (autoPlay) {
+        const idx = playlistQueue.findIndex(t => t.id === track.id);
+        if (idx !== -1) loadTrack(idx, true);
+      }
+    }
+
+    async function removeTrackFromQueue(idx) {
+      const track = playlistQueue[idx];
+      if (!track) return;
+
+      const wasPlayingCurrent = track.id === currentTrackId;
+
+      if (cloudEnabled && currentUser && db) {
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'playlist_queue', track.id));
+        } catch (err) {
+          console.error('Failed to remove from queue:', err);
+        }
+      } else {
+        playlistQueue.splice(idx, 1);
+        renderQueue();
+      }
+
+      if (wasPlayingCurrent) {
+        if (playlistQueue.length > 0) {
+          const nextIdx = Math.min(idx, playlistQueue.length - 1);
+          loadTrack(nextIdx, false);
+        } else {
+          resetPlayerDisplay();
+        }
+      }
+      showToast(`Removed "${track.title}" from queue`);
+    }
+
+    // --- Collected Music Actions ---
+    async function collectTrack(track) {
+      const alreadyCollected = collectedTracks.some(t => t.id === track.id);
+      if (alreadyCollected) {
+        showToast(`"${track.title}" is already in Collected Music`);
+        return;
+      }
+
+      const collectedRecord = {
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        mimeType: track.mimeType || 'audio/mpeg',
+        hasCloudAudio: Boolean(track.hasCloudAudio),
+        chunkCount: track.chunkCount || 0,
+        uploaderId: track.uploaderId || '',
+        collectedAt: Date.now()
+      };
+
+      if (cloudEnabled && currentUser && db) {
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'collected_tracks', track.id), collectedRecord);
+        } catch (err) {
+          console.error('Failed to collect track:', err);
+          collectedTracks.push(collectedRecord);
+          renderCollected();
+          renderCommunity();
+        }
+      } else {
+        collectedTracks.push(collectedRecord);
+        renderCollected();
+        renderCommunity();
+      }
+
+      showToast(`Collected "${track.title}" to your library`, 'success');
+    }
+
+    async function removeCollectedTrack(trackId) {
+      const track = collectedTracks.find(t => t.id === trackId);
+      if (!track) return;
+
+      if (cloudEnabled && currentUser && db) {
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'collected_tracks', trackId));
+        } catch (err) {
+          console.error('Failed to remove collected track:', err);
+        }
+      } else {
+        collectedTracks = collectedTracks.filter(t => t.id !== trackId);
+        renderCollected();
+        renderCommunity();
+      }
+
+      showToast(`Removed "${track.title}" from Collected Music`);
+    }
+
+    // --- Render Functions ---
+    function renderQueue() {
       playlistContainer.innerHTML = '';
-      trackCountEl.textContent = `${playlist.length} track${playlist.length !== 1 ? 's' : ''}`;
+      queueCountBadge.textContent = playlistQueue.length;
+      document.getElementById('clear-queue-btn').classList.toggle('hidden', playlistQueue.length === 0);
 
-      const hasUploads = playlist.some(t => t.type === 'file');
-      document.getElementById('clear-uploads-btn').classList.toggle('hidden', !hasUploads);
+      if (playlistQueue.length === 0) {
+        playlistContainer.innerHTML = `
+          <div class="rounded-xl border border-dashed border-studio-border p-6 text-center">
+            <p class="text-xs font-semibold text-slate-300 mb-1">Playlist Queue is empty</p>
+            <p class="text-[11px] text-slate-500">Upload music or add songs from Collected Music / Community.</p>
+          </div>
+        `;
+        return;
+      }
 
-      playlist.forEach((track, idx) => {
-        const isCurrent = idx === currentIndex;
+      playlistQueue.forEach((track, idx) => {
+        const isCurrent = track.id === currentTrackId;
         const item = document.createElement('div');
-        item.className = `group flex items-center justify-between gap-3 p-3 rounded-xl cursor-pointer transition-all border ${
+        item.className = `group flex items-center justify-between gap-2 p-2.5 rounded-xl cursor-pointer transition-all border ${
           isCurrent
             ? 'bg-indigo-600/15 border-indigo-500/40 text-white'
             : 'bg-studio-bg/50 border-transparent hover:bg-studio-card hover:border-studio-border text-slate-300'
         }`;
 
         item.innerHTML = `
-          <div class="flex items-center gap-3 min-w-0">
+          <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
               isCurrent ? 'bg-indigo-500 text-white' : 'bg-studio-card text-slate-400 group-hover:text-white'
             }">
@@ -1297,141 +1472,278 @@
               }
             </div>
             <div class="min-w-0">
-              <p class="text-sm font-semibold truncate ${isCurrent ? 'text-white' : 'text-slate-200'}">${track.title}</p>
-              <p class="text-xs text-slate-400 truncate">${track.artist}</p>
+              <p class="text-sm font-semibold truncate ${isCurrent ? 'text-white' : 'text-slate-200'}">${escapeHtml(track.title)}</p>
+              <p class="text-[11px] text-slate-400 truncate">${escapeHtml(track.artist)}</p>
             </div>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md ${
-              track.type === 'synth' ? 'bg-cyan-500/15 text-cyan-300' : 'bg-indigo-500/15 text-indigo-300'
-            }">${track.type === 'synth' ? 'Synth' : 'Saved'}</span>
-            ${
-              track.type === 'file'
-                ? `<button data-delete-id="${track.id}" title="Remove track" class="delete-track-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors">
-                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                       <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                     </svg>
-                   </button>`
-                : ''
-            }
-          </div>
+          <button title="Remove from Queue" class="remove-queue-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
         `;
 
         item.addEventListener('click', () => {
-          if (idx === currentIndex && isPlaying) {
+          if (isCurrent && isPlaying) {
             pauseCurrentTrack();
           } else {
             loadTrack(idx, true);
           }
         });
 
-        // Individual delete button for uploaded tracks
-        const delBtn = item.querySelector('.delete-track-btn');
-        if (delBtn) {
-          delBtn.addEventListener('click', async (e) => {
-            e.stopPropagation();
-            await removeUploadedTrack(idx);
-          });
-        }
+        item.querySelector('.remove-queue-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          removeTrackFromQueue(idx);
+        });
 
         playlistContainer.appendChild(item);
       });
     }
 
-    async function removeUploadedTrack(idx) {
-      const track = playlist[idx];
-      if (!track || track.type !== 'file') return;
+    function renderCollected() {
+      collectedContainer.innerHTML = '';
+      collectedCountBadge.textContent = collectedTracks.length;
 
-      try {
-        await trackStorage.deleteTrack(track.id);
-      } catch (err) {
-        console.error('Failed to delete track from storage:', err);
+      if (collectedTracks.length === 0) {
+        collectedContainer.innerHTML = `
+          <div class="rounded-xl border border-dashed border-studio-border p-6 text-center">
+            <p class="text-xs font-semibold text-slate-300 mb-1">No collected music yet</p>
+            <p class="text-[11px] text-slate-500">Upload your own tracks or collect songs from the Community tab.</p>
+          </div>
+        `;
+        return;
       }
 
-      if (track.url) URL.revokeObjectURL(track.url);
-      playlist.splice(idx, 1);
+      collectedTracks.forEach((track) => {
+        const inQueue = playlistQueue.some(q => q.id === track.id);
+        const item = document.createElement('div');
+        item.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-studio-bg/50 hover:bg-studio-card border border-transparent hover:border-studio-border transition-all';
 
-      if (idx === currentIndex) {
-        const nextIdx = Math.min(idx, playlist.length - 1);
-        loadTrack(nextIdx, false);
-      } else if (idx < currentIndex) {
-        currentIndex--;
-      }
+        item.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold text-slate-200 truncate">${escapeHtml(track.title)}</p>
+            <p class="text-[11px] text-slate-400 truncate">${escapeHtml(track.artist)}</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button class="add-to-queue-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+              inQueue
+                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                : 'bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/40'
+            }">
+              ${inQueue ? 'In Queue' : '+ Queue'}
+            </button>
+            <button title="Remove from Collected" class="remove-collected-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        `;
 
-      renderPlaylist();
-      showToast(`Removed "${track.title}"`);
+        item.querySelector('.add-to-queue-btn').addEventListener('click', () => {
+          addTrackToQueue(track, false);
+        });
+
+        item.querySelector('.remove-collected-btn').addEventListener('click', () => {
+          removeCollectedTrack(track.id);
+        });
+
+        collectedContainer.appendChild(item);
+      });
     }
 
+    function renderCommunity() {
+      communityContainer.innerHTML = '';
+      communityCountBadge.textContent = communityTracks.length;
+
+      const filtered = communityTracks.filter(t => {
+        if (!communitySearchQuery) return true;
+        return (t.title || '').toLowerCase().includes(communitySearchQuery) ||
+               (t.artist || '').toLowerCase().includes(communitySearchQuery) ||
+               (t.uploaderId || '').toLowerCase().includes(communitySearchQuery);
+      });
+
+      if (filtered.length === 0) {
+        communityContainer.innerHTML = `
+          <div class="rounded-xl border border-dashed border-studio-border p-6 text-center">
+            <p class="text-xs font-semibold text-slate-300 mb-1">${communityTracks.length === 0 ? 'No community uploads yet' : 'No matching tracks'}</p>
+            <p class="text-[11px] text-slate-500">${communityTracks.length === 0 ? 'Be the first to upload a song and share it with everyone!' : 'Try another search term.'}</p>
+          </div>
+        `;
+        return;
+      }
+
+      filtered.forEach((track) => {
+        const isCollected = collectedTracks.some(c => c.id === track.id);
+        const inQueue = playlistQueue.some(q => q.id === track.id);
+        const isMine = currentUser && track.uploaderId === currentUser.uid;
+
+        const item = document.createElement('div');
+        item.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-studio-bg/50 hover:bg-studio-card border border-transparent hover:border-studio-border transition-all';
+
+        item.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <p class="text-sm font-semibold text-slate-200 truncate">${escapeHtml(track.title)}</p>
+              ${isMine ? '<span class="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300">You</span>' : ''}
+            </div>
+            <p class="text-[11px] text-slate-400 truncate">${escapeHtml(track.artist)}</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button class="collect-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+              isCollected
+                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                : 'bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-slate-950 border border-cyan-500/30'
+            }">
+              ${isCollected ? 'Collected ✓' : '+ Collect'}
+            </button>
+            <button title="Add directly to Playlist Queue" class="quick-queue-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+              inQueue
+                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                : 'bg-studio-card hover:bg-indigo-600 text-slate-300 hover:text-white border border-studio-border'
+            }">
+              ${inQueue ? 'Queued' : '+ Queue'}
+            </button>
+          </div>
+        `;
+
+        item.querySelector('.collect-btn').addEventListener('click', () => {
+          collectTrack(track);
+        });
+
+        item.querySelector('.quick-queue-btn').addEventListener('click', () => {
+          addTrackToQueue(track, false);
+        });
+
+        communityContainer.appendChild(item);
+      });
+    }
+
+    // =========================================================================
+    // 7. LOCAL UPLOAD HANDLER (Saves to IndexedDB + Publishes to Community & Collected)
+    // =========================================================================
     async function handleFiles(files) {
-      const audioFiles = Array.from(files).filter(f => f.type.startsWith('audio/'));
+      const audioFiles = Array.from(files).filter(f =>
+        (f.type && f.type.startsWith('audio/')) ||
+        /\.(mp3|wav|ogg|m4a|flac|aac|webm)$/i.test(f.name)
+      );
       if (audioFiles.length === 0) {
         showToast('Please select valid audio files (MP3, WAV, OGG, etc.)', 'error');
         return;
       }
 
-      const firstNewIndex = playlist.length;
-      let savedCount = 0;
+      showToast(`Uploading ${audioFiles.length} track(s)...`, 'info');
+      let lastUploadedTrack = null;
 
       for (const file of audioFiles) {
         const cleanName = file.name.replace(/\.[^/.]+$/, '');
-        const id = 'file-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-        const artist = `Saved File • ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+        const id = 'track-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+        const artist = `${sizeMb} MB • Uploaded Audio`;
 
+        // 1. Save locally in IndexedDB for instant offline/refresh playback
         try {
           await trackStorage.saveTrack({
             id,
             title: cleanName,
             artist,
+            mimeType: file.type || 'audio/mpeg',
             blob: file,
             createdAt: Date.now()
           });
-          savedCount++;
+          blobUrlCache.set(id, URL.createObjectURL(file));
         } catch (err) {
-          console.error('Could not save track to IndexedDB:', err);
+          console.error('Could not save track to local cache:', err);
         }
 
-        playlist.push({
+        // 2. Upload audio chunks to shared cloud storage (up to 6 MB)
+        let cloudResult = { hasCloudAudio: false, chunkCount: 0 };
+        if (cloudEnabled && currentUser && db) {
+          try {
+            cloudResult = await uploadAudioChunksToCloud(id, file);
+            if (!cloudResult.hasCloudAudio && file.size > MAX_CLOUD_AUDIO_BYTES) {
+              showToast(`"${cleanName}" is over 6 MB (saved locally on this device).`, 'info');
+            }
+          } catch (err) {
+            console.error('Cloud audio chunk upload error:', err);
+          }
+        }
+
+        const trackMeta = {
           id,
           title: cleanName,
           artist,
-          type: 'file',
-          url: URL.createObjectURL(file)
-        });
+          mimeType: file.type || 'audio/mpeg',
+          hasCloudAudio: cloudResult.hasCloudAudio,
+          chunkCount: cloudResult.chunkCount,
+          uploaderId: currentUser ? currentUser.uid : 'local-user',
+          createdAt: Date.now()
+        };
+
+        // 3. Publish to Community, add to Collected Music, and add to Playlist Queue
+        if (cloudEnabled && currentUser && db) {
+          try {
+            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'community_tracks', id), trackMeta);
+            await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'collected_tracks', id), {
+              ...trackMeta,
+              collectedAt: Date.now()
+            });
+            await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'playlist_queue', id), {
+              ...trackMeta,
+              addedAt: Date.now()
+            });
+          } catch (err) {
+            console.error('Failed to sync uploaded track:', err);
+          }
+        }
+
+        // Ensure optimistic local availability so playback can start immediately
+        if (!communityTracks.some(t => t.id === id)) communityTracks.unshift(trackMeta);
+        if (!collectedTracks.some(t => t.id === id)) collectedTracks.unshift(trackMeta);
+        if (!playlistQueue.some(t => t.id === id)) playlistQueue.push(trackMeta);
+
+        lastUploadedTrack = trackMeta;
       }
 
-      renderPlaylist();
-      if (savedCount === audioFiles.length) {
-        showToast(`Saved ${audioFiles.length} track(s) permanently`, 'success');
-      } else {
-        showToast(`Added ${audioFiles.length} track(s) to queue`, 'info');
+      renderQueue();
+      renderCollected();
+      renderCommunity();
+      showToast(`Uploaded ${audioFiles.length} track(s) to Community & Collected Music!`, 'success');
+
+      if (lastUploadedTrack && !isPlaying) {
+        const idx = playlistQueue.findIndex(t => t.id === lastUploadedTrack.id);
+        if (idx !== -1) loadTrack(idx, true);
       }
-      loadTrack(firstNewIndex, true);
     }
 
     const fileInput = document.getElementById('audio-file-input');
     document.getElementById('upload-btn').addEventListener('click', () => fileInput.click());
+    document.getElementById('collected-upload-btn').addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', (e) => {
       if (e.target.files.length) handleFiles(e.target.files);
       fileInput.value = '';
     });
 
-    // Clear Uploaded Files (from memory & persistent IndexedDB)
-    document.getElementById('clear-uploads-btn').addEventListener('click', async () => {
-      try {
-        await trackStorage.clearAll();
-      } catch (err) {
-        console.error('Failed to clear stored tracks:', err);
+    // Clear Playlist Queue
+    document.getElementById('clear-queue-btn').addEventListener('click', async () => {
+      const itemsToDelete = [...playlistQueue];
+      if (cloudEnabled && currentUser && db) {
+        for (const t of itemsToDelete) {
+          try {
+            await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'playlist_queue', t.id));
+          } catch (err) {
+            console.error('Failed to clear queue item:', err);
+          }
+        }
+      } else {
+        playlistQueue = [];
+        renderQueue();
       }
-      playlist.forEach(t => {
-        if (t.type === 'file' && t.url) URL.revokeObjectURL(t.url);
-      });
-      playlist = [...BUILTIN_TRACKS];
-      loadTrack(0, false);
-      renderPlaylist();
-      showToast('Cleared all saved tracks');
+      resetPlayerDisplay();
+      showToast('Cleared Playlist Queue');
     });
 
-    // Drag and Drop support on Playlist section
+    // Drag and Drop support on Library section
     const dropZone = document.getElementById('drop-zone');
     ['dragenter', 'dragover'].forEach(evt => {
       dropZone.addEventListener(evt, (e) => {
@@ -1452,7 +1764,7 @@
     });
 
     // =========================================================================
-    // 6. SOUND CONTROL SYSTEM BINDINGS
+    // 8. SOUND CONTROL SYSTEM BINDINGS
     // =========================================================================
 
     // Master Volume & Mute
@@ -1683,14 +1995,6 @@
         engine.updateOrbitPan();
       }
 
-      // Update synthetic elapsed time for built-in synth tracks
-      const track = playlist[currentIndex];
-      if (isPlaying && track && track.type === 'synth') {
-        const elapsedSec = Math.floor((Date.now() - engine.synthStartTime) / 1000);
-        currentTimeEl.textContent = formatTime(elapsedSec);
-        seekSlider.value = (engine.synthStep / 31) * 100;
-      }
-
       const width = vizContainer.clientWidth;
       const height = vizContainer.clientHeight;
       ctx2d.clearRect(0, 0, width, height);
@@ -1789,29 +2093,141 @@
     // =========================================================================
     // 8. INITIALIZE APP ON LOAD (Restore Saved Uploaded Tracks)
     // =========================================================================
-    window.addEventListener('load', async () => {
-      resizeCanvas();
-
+    // 9. INITIALIZE CLOUD SYNC & APP ON LOAD
+    // =========================================================================
+    async function loadLocalFallbackTracks() {
       try {
         const savedTracks = await trackStorage.getAllTracks();
         savedTracks.forEach(rec => {
           if (rec.blob) {
-            playlist.push({
+            blobUrlCache.set(rec.id, URL.createObjectURL(rec.blob));
+            const meta = {
               id: rec.id,
               title: rec.title,
               artist: rec.artist,
-              type: 'file',
-              url: URL.createObjectURL(rec.blob)
-            });
+              mimeType: rec.mimeType || 'audio/mpeg',
+              hasCloudAudio: false,
+              chunkCount: 0,
+              createdAt: rec.createdAt || Date.now()
+            };
+            if (!collectedTracks.some(t => t.id === meta.id)) collectedTracks.push(meta);
+            if (!communityTracks.some(t => t.id === meta.id)) communityTracks.push(meta);
+            if (!playlistQueue.some(t => t.id === meta.id)) playlistQueue.push(meta);
           }
         });
       } catch (err) {
-        console.error('Could not load saved tracks:', err);
+        console.error('Could not load local tracks:', err);
+      }
+      renderQueue();
+      renderCollected();
+      renderCommunity();
+      if (playlistQueue.length > 0 && currentIndex === -1) loadTrack(0, false);
+    }
+
+    async function initCloudSync() {
+      if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+        userIdDisplay.textContent = 'Offline Mode (Local Only)';
+        await loadLocalFallbackTracks();
+        return;
       }
 
-      renderPlaylist();
-      loadTrack(0, false);
+      try {
+        const firebaseConfig = typeof __firebase_config === 'string'
+          ? JSON.parse(__firebase_config)
+          : __firebase_config;
+
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        // RULE 3: Authenticate FIRST before any Firestore queries
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        if (!currentUser) return;
+        cloudEnabled = true;
+        userIdDisplay.textContent = currentUser.uid;
+
+        // Subscribe to Public Community Tracks (RULE 1 & RULE 2)
+        const communityCol = collection(db, 'artifacts', appId, 'public', 'data', 'community_tracks');
+        onSnapshot(
+          communityCol,
+          (snapshot) => {
+            const list = [];
+            snapshot.forEach(docSnap => list.push(docSnap.data()));
+            list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            communityTracks = list;
+            renderCommunity();
+          },
+          (err) => {
+            console.error('Community sync error:', err);
+          }
+        );
+
+        // Subscribe to User's Collected Music
+        const collectedCol = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'collected_tracks');
+        onSnapshot(
+          collectedCol,
+          (snapshot) => {
+            const list = [];
+            snapshot.forEach(docSnap => list.push(docSnap.data()));
+            list.sort((a, b) => (b.collectedAt || 0) - (a.collectedAt || 0));
+            collectedTracks = list;
+            renderCollected();
+            renderCommunity();
+          },
+          (err) => {
+            console.error('Collected music sync error:', err);
+          }
+        );
+
+        // Subscribe to User's Playlist Queue
+        const queueCol = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'playlist_queue');
+        onSnapshot(
+          queueCol,
+          (snapshot) => {
+            const list = [];
+            snapshot.forEach(docSnap => list.push(docSnap.data()));
+            list.sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
+            playlistQueue = list;
+
+            // Keep currentIndex synced with currentTrackId
+            if (currentTrackId) {
+              currentIndex = playlistQueue.findIndex(t => t.id === currentTrackId);
+              if (currentIndex === -1 && playlistQueue.length === 0) {
+                resetPlayerDisplay();
+              }
+            } else if (playlistQueue.length > 0 && currentIndex === -1) {
+              loadTrack(0, false);
+            }
+
+            renderQueue();
+            renderCollected();
+            renderCommunity();
+          },
+          (err) => {
+            console.error('Playlist queue sync error:', err);
+          }
+        );
+      } catch (err) {
+        console.error('Cloud sync initialization error:', err);
+        userIdDisplay.textContent = 'Local Mode';
+        await loadLocalFallbackTracks();
+      }
+    }
+
+    window.addEventListener('load', async () => {
+      resizeCanvas();
+      renderQueue();
+      renderCollected();
+      renderCommunity();
       drawVisualizer();
+      await initCloudSync();
     });
   </script>
 </body>
